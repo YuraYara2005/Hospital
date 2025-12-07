@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hospital Command Center</title>
+
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+
+    <!-- Chart.js & Annotation Plugin -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@2.1.0"></script>
+
+    <style>
+        :root {
+            --primary-bg: #f8f9fa;
+            --card-bg: #ffffff;
+            --text-dark: #1e293b;
+            --text-muted: #64748b;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--primary-bg);
+            color: var(--text-dark);
+        }
+
+        /* Navigation */
+        .navbar {
+            background-color: #0f172a;
+            padding: 1rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .navbar-brand { font-weight: 700; font-size: 1.25rem; }
+
+        /* Cards */
+        .card {
+            background-color: var(--card-bg);
+            border: none;
+            border-radius: 12px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            margin-bottom: 1.5rem;
+            height: 100%;
+        }
+        .card-header {
+            background-color: white;
+            border-bottom: 1px solid #f1f5f9;
+            font-weight: 600;
+            padding: 1.25rem;
+            color: var(--text-dark);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* KPI Cards */
+        .kpi-card { padding: 1.5rem; display: flex; align-items: center; justify-content: space-between; }
+        .kpi-info h6 { color: var(--text-muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 0.5rem; }
+        .kpi-info h3 { font-weight: 700; margin: 0; font-size: 1.8rem; }
+        .kpi-icon { width: 48px; height: 48px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+
+        .bg-blue-soft { background-color: #dbeafe; color: #3b82f6; }
+        .bg-green-soft { background-color: #d1fae5; color: #10b981; }
+        .bg-red-soft { background-color: #fee2e2; color: #ef4444; }
+        .bg-orange-soft { background-color: #fef3c7; color: #f59e0b; }
+
+        /* Alerts */
+        .alert-box { display: none; }
+        .alert-active { display: block; animation: pulse 2s infinite; }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        /* Table */
+        .table thead th {
+            background-color: #f8fafc;
+            color: var(--text-muted);
+            font-weight: 600;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            border: none;
+        }
+        .badge-admission { background-color: #dbeafe; color: #1e40af; padding: 5px 10px; border-radius: 20px; font-size: 0.8em; font-weight: 600; }
+        .badge-discharge { background-color: #d1fae5; color: #065f46; padding: 5px 10px; border-radius: 20px; font-size: 0.8em; font-weight: 600; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-dark">
+    <div class="container-fluid">
+        <span class="navbar-brand text-white">
+            <i class="fas fa-heartbeat text-danger me-2"></i>MedFlow Command Center
+        </span>
+        <div class="d-flex align-items-center text-white">
+            <span class="badge bg-success me-3">● Live</span>
+            <small class="text-secondary" id="lastUpdated">Connecting...</small>
+        </div>
+    </div>
+</nav>
+
+<div class="container-fluid p-4">
+
+    <!-- ALERTS ROW -->
+    <div class="row mb-3">
+        <div class="col-12">
+            <div id="critical-alert-area" class="alert alert-danger alert-box shadow-sm border-0">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-exclamation-circle fa-2x me-3"></i>
+                    <div>
+                        <h5 class="alert-heading mb-0 fw-bold">CRITICAL ALERT</h5>
+                        <p id="alert-message" class="mb-0">Threshold exceeded.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- KPI METRICS ROW -->
+    <div class="row g-4 mb-4">
+        <div class="col-xl-3 col-md-6">
+            <div class="card kpi-card">
+                <div class="kpi-info">
+                    <h6>Total Occupied Beds</h6>
+                    <h3 id="kpi-total-beds">--</h3>
+                </div>
+                <div class="kpi-icon bg-blue-soft"><i class="fas fa-bed"></i></div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="card kpi-card">
+                <div class="kpi-info">
+                    <h6>Current ER Wait</h6>
+                    <h3 id="kpi-er-wait">-- min</h3>
+                </div>
+                <div class="kpi-icon bg-orange-soft"><i class="fas fa-clock"></i></div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="card kpi-card">
+                <div class="kpi-info">
+                    <h6>Busiest Dept</h6>
+                    <h3 id="kpi-busiest-dept" style="font-size: 1.4rem;">--</h3>
+                </div>
+                <div class="kpi-icon bg-red-soft"><i class="fas fa-procedures"></i></div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="card kpi-card">
+                <div class="kpi-info">
+                    <h6>Pipeline Status</h6>
+                    <h3 class="text-success" style="font-size: 1.4rem;">Active</h3>
+                </div>
+                <div class="kpi-icon bg-green-soft"><i class="fas fa-network-wired"></i></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN CHARTS ROW -->
+    <div class="row g-4 mb-4">
+        <!-- Bed Availability Chart -->
+        <div class="col-lg-8">
+            <div class="card h-100">
+                <div class="card-header">
+                    <span><i class="fas fa-chart-bar me-2 text-primary"></i>Bed Availability (Occupied vs. Free)</span>
+                    <!-- Changed Label to reflect new capacity -->
+                    <span class="badge bg-light text-dark">Target: 200/Dept</span>
+                </div>
+                <div class="card-body">
+                    <div style="height: 300px; width: 100%;">
+                        <canvas id="occupancyChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Wait Time Trends -->
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-header">
+                    <span><i class="fas fa-chart-line me-2 text-warning"></i>ER Wait Trends</span>
+                    <span class="badge bg-danger-subtle text-danger border border-danger">Limit: 60m</span>
+                </div>
+                <div class="card-body">
+                    <div style="height: 300px; width: 100%;">
+                        <canvas id="waitChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BOTTOM ROW: Staffing Analysis -->
+    <div class="row g-4">
+        <div class="col-lg-12">
+            <div class="card">
+                <div class="card-header">
+                    <span><i class="fas fa-users me-2 text-info"></i>Resource Planning: Hourly Peak Analysis</span>
+                </div>
+                <div class="card-body">
+                    <div style="height: 250px; width: 100%;">
+                        <canvas id="staffingChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- CONFIGURATION --
+    const DEPT_CAPACITY = 200;
+    const WAIT_THRESHOLD = 60;
+
+    Chart.defaults.font.family = "'Inter', sans-serif";
+    Chart.defaults.color = '#64748b';
+
+    // --- CHART 1: OCCUPANCY ---
+    const ctxOcc = document.getElementById('occupancyChart').getContext('2d');
+    const occChart = new Chart(ctxOcc, {
+        type: 'bar',
+        data: { labels: [], datasets: [
+            { label: 'Occupied', data: [], backgroundColor: '#ef4444', borderRadius: 4 },
+            { label: 'Available', data: [], backgroundColor: '#10b981', borderRadius: 4 }
+        ]},
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { tooltip: { mode: 'index', intersect: false } },
+            scales: { x: { stacked: true, grid: {display: false} }, y: { stacked: true, beginAtZero: true } }
+        }
+    });
+
+    // --- CHART 2: WAIT TIMES ---
+    const ctxWait = document.getElementById('waitChart').getContext('2d');
+    const waitChart = new Chart(ctxWait, {
+        type: 'line',
+        data: { labels: [], datasets: [{ label: 'Wait (Min)', data: [], borderColor: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.1)', fill: true, tension: 0.4 }] },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                annotation: {
+                    annotations: {
+                        line1: { type: 'line', yMin: WAIT_THRESHOLD, yMax: WAIT_THRESHOLD, borderColor: 'red', borderWidth: 2, borderDash: [5, 5], label: { content: 'Threshold', enabled: true } }
+                    }
+                }
+            },
+            scales: { x: { display: false }, y: { beginAtZero: true } }
+        }
+    });
+
+    // --- CHART 3: STAFFING ---
+    const ctxStaff = document.getElementById('staffingChart').getContext('2d');
+    const staffChart = new Chart(ctxStaff, {
+        type: 'line',
+        data: { labels: Array.from({length: 24}, (_, i) => i + ":00"), datasets: [] },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+
+    // --- DATA FETCHING ---
+    async function updateDashboard() {
+        const now = new Date();
+        document.getElementById('lastUpdated').innerText = 'Last Sync: ' + now.toLocaleTimeString();
+
+        // 1. Occupancy
+        try {
+            const res = await fetch('/api/occupancy');
+            const data = await res.json();
+            if(data.length > 0) {
+                const depts = data.map(d => d.department);
+                const occupied = data.map(d => d.current_bed_change);
+                const available = occupied.map(o => Math.max(0, DEPT_CAPACITY - o));
+
+                occChart.data.labels = depts;
+                occChart.data.datasets[0].data = occupied;
+                occChart.data.datasets[1].data = available;
+                occChart.update();
+
+                // KPIs
+                const totalBeds = occupied.reduce((a, b) => a + b, 0);
+                document.getElementById('kpi-total-beds').innerText = totalBeds;
+
+                const busiest = data.reduce((prev, curr) => (prev.current_bed_change > curr.current_bed_change) ? prev : curr);
+                document.getElementById('kpi-busiest-dept').innerText = busiest.department;
+
+                // Alert Logic (Alerts if > 90% full)
+                const overloaded = data.filter(d => d.current_bed_change > (DEPT_CAPACITY * 0.9));
+                if (overloaded.length > 0) {
+                    showAlert(`CRITICAL: High Occupancy in ${overloaded.map(d=>d.department).join(', ')}`);
+                }
+            }
+        } catch(e) { console.error(e); }
+
+        // 2. Wait Times
+        try {
+            const res = await fetch('/api/wait_times');
+            const data = await res.json();
+            data.reverse();
+            if(data.length > 0) {
+                waitChart.data.labels = data.map(d => d.window_end.substring(11, 16));
+                waitChart.data.datasets[0].data = data.map(d => d.avg_er_wait_time_min);
+                waitChart.update();
+
+                const current = data[data.length-1].avg_er_wait_time_min;
+                document.getElementById('kpi-er-wait').innerText = Math.round(current) + " min";
+
+                if (current > WAIT_THRESHOLD) {
+                    showAlert(`ALERT: ER Wait Time is ${Math.round(current)} mins. Increase Staffing.`);
+                } else {
+                    // Only clear if not occupied alert
+                    if (!document.getElementById('alert-message').innerText.includes("High Occupancy")) hideAlert();
+                }
+            }
+        } catch(e) { console.error(e); }
+
+        // 3. Staffing
+        try {
+            const res = await fetch('/api/staffing_chart');
+            const data = await res.json();
+            const adms = new Array(24).fill(0);
+            const disch = new Array(24).fill(0);
+
+            data.forEach(d => {
+                if (d.event_type === 'ADMISSION') adms[d.hour_of_day] = d.total_volume;
+                if (d.event_type === 'DISCHARGE') disch[d.hour_of_day] = d.total_volume;
+            });
+
+            staffChart.data.datasets = [
+                { label: 'Admissions', data: adms, borderColor: '#3b82f6', tension: 0.3 },
+                { label: 'Discharges', data: disch, borderColor: '#10b981', tension: 0.3 }
+            ];
+            staffChart.update();
+        } catch(e) { console.error(e); }
+    }
+
+    function showAlert(msg) {
+        const box = document.getElementById('critical-alert-area');
+        document.getElementById('alert-message').innerText = msg;
+        box.classList.add('alert-active');
+    }
+    function hideAlert() {
+        document.getElementById('critical-alert-area').classList.remove('alert-active');
+    }
+
+    setInterval(updateDashboard, 2000);
+    updateDashboard();
+</script>
+</body>
+</html>
